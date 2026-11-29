@@ -145,11 +145,41 @@ npm run dev:full   # Web + API + AI Service concurrently
 
 ---
 
-## API Contract & Documentation
+## API Contract & Interactive Docs
 
 - **Markdown Specification:** [`docs/API-CONTRACT.md`](./docs/API-CONTRACT.md)
 - **OpenAPI JSON & Swagger UI:** Served at `/api/v1/openapi.json` and `/api/v1/docs` in `development` and `test` environments (automatically disabled in `production`).
-- **n8n Extraction Workflow:** [`docs/n8n-workflow-export.json`](./docs/n8n-workflow-export.json) and [`docs/N8N-AGENT-CONTRACT.md`](./docs/N8N-AGENT-CONTRACT.md).
+
+---
+
+## n8n AI Agent Workflow (`Job, Internship & Placement Extractor`)
+
+Alongside `apps/ai-service` (resume ATS analysis, enhancement, and matching), opportunity extraction is powered by a dedicated **15-node n8n AI Agent workflow** ([`docs/n8n-workflow-export.json`](./docs/n8n-workflow-export.json), contract in [`docs/N8N-AGENT-CONTRACT.md`](./docs/N8N-AGENT-CONTRACT.md)).
+
+### How It Works
+
+```mermaid
+flowchart LR
+  API["Express API (/opportunities/extract, /opportunity-drafts/ingest)"] -->|"POST + X-Webhook-Secret"| WH["Webhook Trigger"]
+  TG["Telegram Trigger (optional)"] --> PREP["Prepare Input (text / URL / base64 image)"]
+  WH --> PREP
+  PREP -->|"is_url = true"| FETCH["Fetch Webpage (maxRedirects: 0)"]
+  FETCH --> PARSE["Parse & Clean Webpage"]
+  PARSE --> AGENT["Job Extraction Agent (Groq LLM + Structured Output Parser)"]
+  PREP -->|"text / poster image"| AGENT
+  AGENT --> FMT["Format Details & Message"]
+  FMT --> DT["Save to n8n Data Table (job_opportunities)"]
+  DT --> RESP["Respond to Webhook (JSON Contract)"]
+```
+
+- **Supported Inputs:**
+  - **Text snippets / emails:** Parsed and normalized directly by the extraction agent.
+  - **Job / internship URLs:** Validated against SSRF (`ssrf-guard.ts` DNS + private/IPv4-mapped IPv6 blocking) in Express, fetched by `Fetch Webpage` with `maxRedirects: 0`, and cleaned (JSON-LD, OpenGraph, body text) before LLM extraction.
+  - **Poster / flyer images:** Base64 image payloads are converted to binary (`$binary.data`) in `Prepare Input` for multimodal extraction.
+- **Security & Governance:**
+  - **Header Authentication:** `Webhook Trigger` enforces `httpHeaderAuth` (`X-Webhook-Secret`), matched by `N8N_WEBHOOK_SECRET` in Express (`opportunity-extraction.service.ts`).
+  - **Human-in-the-Loop:** Extracted data is never auto-published to students; `/api/v1/opportunity-drafts/ingest` stores it in `opportunity_drafts` (`pending_review`) for faculty review and approval.
+- **Setup:** Import [`docs/n8n-workflow-export.json`](./docs/n8n-workflow-export.json) into n8n, bind your Groq (`groqApi`) and Header Auth (`httpHeaderAuth` with header name `X-Webhook-Secret`) credentials, and set `N8N_EXTRACTION_WEBHOOK_URL` + `N8N_WEBHOOK_SECRET` in `.env`.
 
 ---
 
