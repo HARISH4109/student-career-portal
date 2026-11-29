@@ -5,6 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "job-extraction",
+        "authentication": "headerAuth",
         "responseMode": "responseNode",
         "options": {}
       },
